@@ -1,0 +1,262 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+  <title>Choice Spinner — offline demo</title>
+  <style>
+    :root { color-scheme: light; font-family: system-ui, sans-serif; color: #172033; background: #f5f8fc; }
+    body { margin: 0; padding: 1.25rem; }
+    main { max-width: 46rem; margin: auto; }
+    .panel { padding: 1rem; margin: 1rem 0; border: 1px solid #ccd6e2; border-radius: 1rem; background: white; }
+    label { display: block; font-weight: 650; margin: .75rem 0 .35rem; }
+    textarea { box-sizing: border-box; width: 100%; min-height: 8rem; padding: .7rem; font: inherit; }
+    select { min-height: 2.75rem; max-width: 100%; font: inherit; }
+    button { min-height: 2.75rem; margin: .35rem .35rem .35rem 0; padding: .55rem .9rem; border: 2px solid #243b64; border-radius: .6rem; color: #172033; background: #fff; font: inherit; font-weight: 650; cursor: pointer; }
+    button:disabled { opacity: .5; cursor: not-allowed; }
+    button[aria-pressed="true"] { background: #dcebdc; border-color: #2f6b3a; }
+    button:focus-visible, textarea:focus-visible, select:focus-visible { outline: 3px solid #c05621; outline-offset: 3px; }
+    .actions, .direct { display: flex; flex-wrap: wrap; gap: .35rem; }
+    .wheel-wrap { position: relative; width: min(16rem, 70vw); aspect-ratio: 1; margin: 1.75rem auto 1rem; }
+    .wheel { display: block; width: 100%; height: 100%; border-radius: 50%; box-shadow: 0 0 0 1px #ccd6e2; }
+    .wheel.spinning { transition: transform 3.5s cubic-bezier(.12, .72, .18, 1); }
+    .wheel path, .wheel circle { stroke: #fff; stroke-width: 2; }
+    .wheel text { fill: #172033; font-family: system-ui, sans-serif; font-weight: 700; text-anchor: middle; dominant-baseline: middle; }
+    .pointer { position: absolute; top: -.5rem; left: 50%; transform: translateX(-50%); border-left: .75rem solid transparent; border-right: .75rem solid transparent; border-top: 1.25rem solid #243b64; }
+    .center { position: absolute; top: 50%; left: 50%; max-width: 5.5rem; padding: .45rem; transform: translate(-50%, -50%); border-radius: .6rem; background: #fff; font-weight: 700; text-align: center; }
+    #result { min-height: 3rem; padding: .75rem; border-radius: .6rem; background: #eef4fa; }
+    .muted { color: #45546a; }
+    @media (prefers-reduced-motion: reduce) {
+      .wheel.spinning { transition: none; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Choice Spinner</h1>
+    <p>Use this wheel to suggest an idea, not to make a decision for you. Every idea is optional. You can edit the list, pick directly, pass, or stop.</p>
+    <section class="panel" aria-labelledby="options-heading">
+      <h2 id="options-heading">Your optional ideas</h2>
+      <label for="wheel-type">Which wheel would you like?</label>
+      <select id="wheel-type">
+        <option value="pause">Pause ideas</option>
+        <option value="support">Support ideas</option>
+        <option value="custom">My own wheel (edit below)</option>
+      </select>
+      <label for="options">One idea per line</label>
+      <textarea id="options" spellcheck="false">Take a pause
+Stretch if comfortable
+Get a drink
+Ask for help
+Choose another way
+Pass for now</textarea>
+      <div class="actions">
+        <button id="update" type="button">Use this list</button>
+        <button id="pick" type="button">Spin to suggest</button>
+        <button id="stop" type="button" disabled>Stop spinning</button>
+        <button id="clear" type="button">Clear suggestion</button>
+        <button id="pass" type="button">Pass / stop</button>
+      </div>
+      <h3>Or pick one yourself</h3>
+      <div id="direct" class="direct"></div>
+      <div class="wheel-wrap">
+        <svg id="wheel" class="wheel" viewBox="0 0 320 320" aria-hidden="true"></svg>
+        <span class="pointer" aria-hidden="true"></span>
+        <span id="center" class="center" aria-hidden="true">Choose or pass</span>
+      </div>
+      <p id="result" role="status" aria-live="polite">No idea selected. The list is only a set of options.</p>
+      <p class="muted">Spinning is optional. If your device is set to reduce motion, the suggestion appears without animation. Nothing is saved or sent. Your choices stay in this browser tab.</p>
+    </section>
+  </main>
+  <script>
+    (function () {
+      var options = document.getElementById('options');
+      var result = document.getElementById('result');
+      var wheelType = document.getElementById('wheel-type');
+      var wheel = document.getElementById('wheel');
+      var center = document.getElementById('center');
+      var direct = document.getElementById('direct');
+      var pick = document.getElementById('pick');
+      var stop = document.getElementById('stop');
+      var colors = ['#c9e6d3', '#f5dfb2', '#cbd9f1', '#f2c9c7', '#d8cef0', '#bfe3e5'];
+      var svgNS = 'http://www.w3.org/2000/svg';
+      var lists = {
+        pause: options.value,
+        support: 'Ask for help\nChoose a quieter space\nUse a communication support\nChoose another way\nPass for now',
+        custom: ''
+      };
+      var currentList = wheelType.value;
+      var rotation = 0;
+      var spinning = false;
+      var spinIdeas = [];
+      var targetIndex = 0;
+      var timer;
+
+      function getIdeas() {
+        return options.value.split(/\r?\n/).map(function (item) { return item.trim(); }).filter(Boolean);
+      }
+
+      function addShape(name, attributes, text) {
+        var shape = document.createElementNS(svgNS, name);
+        Object.keys(attributes).forEach(function (key) { shape.setAttribute(key, attributes[key]); });
+        if (text) shape.textContent = text;
+        wheel.appendChild(shape);
+      }
+
+      function pointAt(degrees, radius) {
+        var radians = degrees * Math.PI / 180;
+        return [160 + radius * Math.cos(radians), 160 + radius * Math.sin(radians)];
+      }
+
+      function drawWheel() {
+        var ideas = getIdeas();
+        wheel.textContent = '';
+        if (!ideas.length) {
+          addShape('circle', { cx: 160, cy: 160, r: 150, fill: '#e5e9ef' });
+          return;
+        }
+        var slice = 360 / ideas.length;
+        var maxLetters = ideas.length > 8 ? 8 : ideas.length > 4 ? 11 : 15;
+        var fontSize = ideas.length > 8 ? 10 : ideas.length > 4 ? 11 : 13;
+        ideas.forEach(function (idea, index) {
+          var start = -90 + index * slice;
+          var end = start + slice;
+          var color = colors[index % colors.length];
+          if (ideas.length === 1) {
+            addShape('circle', { cx: 160, cy: 160, r: 150, fill: color });
+          } else {
+            var a = pointAt(start, 150);
+            var b = pointAt(end, 150);
+            var largeArc = slice > 180 ? 1 : 0;
+            addShape('path', { d: 'M 160 160 L ' + a[0] + ' ' + a[1] + ' A 150 150 0 ' + largeArc + ' 1 ' + b[0] + ' ' + b[1] + ' Z', fill: color });
+          }
+          var label = pointAt((start + end) / 2, 98);
+          var shortText = idea.length > maxLetters ? idea.slice(0, maxLetters - 1) + '…' : idea;
+          addShape('text', { x: label[0], y: label[1], 'font-size': fontSize }, shortText);
+        });
+      }
+
+      function drawButtons() {
+        direct.textContent = '';
+        getIdeas().forEach(function (idea) {
+          var button = document.createElement('button');
+          button.type = 'button';
+          button.className = 'idea';
+          button.textContent = idea;
+          button.setAttribute('aria-pressed', 'false');
+          button.addEventListener('click', function () {
+            stopSpin(true);
+            direct.querySelectorAll('.idea').forEach(function (item) { item.setAttribute('aria-pressed', 'false'); });
+            button.setAttribute('aria-pressed', 'true');
+            center.textContent = idea;
+            result.textContent = 'You chose: ' + idea + '. You can change your mind or stop anytime.';
+          });
+          direct.appendChild(button);
+        });
+      }
+
+      function refresh() {
+        stopSpin(true);
+        drawWheel();
+        drawButtons();
+        center.textContent = 'Choose or pass';
+      }
+
+      function setSpinning(isSpinning) {
+        spinning = isSpinning;
+        pick.disabled = isSpinning;
+        stop.disabled = !isSpinning;
+      }
+
+      function finishSpin() {
+        if (!spinning) return;
+        window.clearTimeout(timer);
+        wheel.classList.remove('spinning');
+        setSpinning(false);
+        var idea = spinIdeas[targetIndex];
+        center.textContent = idea;
+        result.textContent = 'Optional idea: ' + idea + '. You can use it, choose directly, or pass.';
+      }
+
+      function currentAngle() {
+        var matrix = window.getComputedStyle(wheel).transform.match(/^matrix\(([^)]+)\)$/);
+        if (!matrix) return rotation;
+        var values = matrix[1].split(',').map(Number);
+        return Math.atan2(values[1], values[0]) * 180 / Math.PI;
+      }
+
+      function stopSpin(silent) {
+        if (!spinning) return;
+        window.clearTimeout(timer);
+        rotation = ((currentAngle() % 360) + 360) % 360;
+        wheel.classList.remove('spinning');
+        wheel.style.transform = 'rotate(' + rotation + 'deg)';
+        setSpinning(false);
+        if (silent) return;
+        var slice = 360 / spinIdeas.length;
+        var index = Math.floor((((-rotation) % 360 + 360) % 360) / slice);
+        var idea = spinIdeas[index];
+        center.textContent = idea;
+        result.textContent = 'You stopped the wheel. Optional idea: ' + idea + '. You can use it, choose directly, or pass.';
+      }
+
+      wheelType.addEventListener('change', function () {
+        lists[currentList] = options.value;
+        currentList = wheelType.value;
+        options.value = lists[currentList];
+        refresh();
+        result.textContent = 'Wheel changed. Edit these ideas, choose directly, or pass.';
+      });
+
+      document.getElementById('update').addEventListener('click', function () {
+        var ideas = getIdeas();
+        refresh();
+        result.textContent = ideas.length ? 'List ready: ' + ideas.length + ' optional ideas. You can change or pass.' : 'The list is empty. Add an idea or pass.';
+      });
+
+      pick.addEventListener('click', function () {
+        spinIdeas = getIdeas();
+        drawWheel();
+        if (!spinIdeas.length) {
+          result.textContent = 'There are no ideas to suggest. Add one, or pass.';
+          return;
+        }
+        targetIndex = Math.floor(Math.random() * spinIdeas.length);
+        var slice = 360 / spinIdeas.length;
+        var landing = ((-(targetIndex + 0.5) * slice - rotation) % 360 + 360) % 360;
+        rotation = rotation + 4 * 360 + landing;
+        setSpinning(true);
+        result.textContent = 'Spinning… You can stop it anytime.';
+        if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+          wheel.style.transform = 'rotate(' + rotation + 'deg)';
+          finishSpin();
+          return;
+        }
+        wheel.classList.add('spinning');
+        wheel.style.transform = 'rotate(' + rotation + 'deg)';
+        timer = window.setTimeout(finishSpin, 3800);
+      });
+
+      wheel.addEventListener('transitionend', finishSpin);
+      stop.addEventListener('click', function () { stopSpin(false); });
+
+      document.getElementById('clear').addEventListener('click', function () {
+        stopSpin(true);
+        center.textContent = 'Choose or pass';
+        direct.querySelectorAll('.idea').forEach(function (item) { item.setAttribute('aria-pressed', 'false'); });
+        result.textContent = 'Suggestion cleared. You can choose, edit the list, or pass.';
+      });
+
+      document.getElementById('pass').addEventListener('click', function () {
+        stopSpin(true);
+        center.textContent = 'Passed';
+        direct.querySelectorAll('.idea').forEach(function (item) { item.setAttribute('aria-pressed', 'false'); });
+        result.textContent = 'Passed. No idea is required. You can stop here.';
+      });
+
+      refresh();
+    })();
+  </script>
+</body>
+</html>

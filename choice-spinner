@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+  <title>Choice Spinner — offline demo</title>
+    <style>
+    :root { color-scheme: light; font-family: system-ui, sans-serif; color: #172033; background: #f5f8fc; }
+    body { margin: 0; padding: 1.25rem; }
+    main { max-width: 46rem; margin: auto; }
+    .panel { padding: 1rem; margin: 1rem 0; border: 1px solid #ccd6e2; border-radius: 1rem; background: white; }
+    label { display: block; font-weight: 650; margin: .75rem 0 .35rem; }
+    textarea { box-sizing: border-box; width: 100%; min-height: 8rem; padding: .7rem; font: inherit; }
+    select { min-height: 2.75rem; max-width: 100%; font: inherit; }
+    button { min-height: 2.75rem; margin: .35rem .35rem .35rem 0; padding: .55rem .9rem; border: 2px solid #243b64; border-radius: .6rem; color: #172033; background: #fff; font: inherit; font-weight: 650; cursor: pointer; }
+    button:focus-visible, textarea:focus-visible, select:focus-visible { outline: 3px solid #c05621; outline-offset: 3px; }
+    .actions { display: flex; flex-wrap: wrap; gap: .35rem; }
+    .wheel { display: grid; place-items: center; width: min(16rem, 70vw); aspect-ratio: 1; margin: 1rem auto; border: .6rem solid #fff; border-radius: 50%; background: conic-gradient(#c9e6d3 0 25%, #f5dfb2 25% 50%, #cbd9f1 50% 75%, #f2c9c7 75%); box-shadow: 0 0 0 1px #ccd6e2; text-align: center; }
+    .wheel span { max-width: 9rem; padding: .5rem; border-radius: .6rem; background: #fff; font-weight: 700; }
+    #result { min-height: 3rem; padding: .75rem; border-radius: .6rem; background: #eef4fa; }
+    .muted { color: #45546a; }
+    footer { margin: 1rem 0; font-size: .95rem; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Choice Spinner</h1>
+    <p>Use this wheel to suggest an idea, not to make a decision for you. Every idea is optional. You can edit the list, pass, or stop.</p>
+        <section class="panel" aria-labelledby="options-heading">
+      <h2 id="options-heading">Your optional ideas</h2>
+      <label for="wheel">Which wheel would you like?</label>
+      <select id="wheel">
+        <option value="pause">Pause ideas</option>
+        <option value="support">Support ideas</option>
+        <option value="custom">My own wheel (edit below)</option>
+      </select>
+      <label for="options">One idea per line</label>
+      <textarea id="options" spellcheck="false">Take a pause
+Stretch if comfortable
+Get a drink
+Ask for help
+Choose another way
+Pass for now</textarea>
+      <div class="actions">
+        <button id="update" type="button">Use this list</button>
+        <button id="pick" type="button">Suggest an idea</button>
+        <button id="clear" type="button">Clear suggestion</button>
+        <button id="pass" type="button">Pass / stop</button>
+      </div>
+      <div class="wheel" aria-hidden="true"><span>Choose or pass</span></div>
+      <p id="result" role="status" aria-live="polite">No idea selected. The list is only a set of options.</p>
+      <p class="muted">Nothing is saved or sent. Your choices stay in this browser tab.</p>
+    </section>
+  </main>
+    <script>
+    (function () {
+      var options = document.getElementById('options');
+      var result = document.getElementById('result');
+      var pick = document.getElementById('pick');
+      var wheel = document.getElementById('wheel');
+      var lists = {
+        pause: options.value,
+        support: 'Ask for help\nChoose a quieter space\nUse a communication support\nChoose another way\nPass for now',
+        custom: ''
+      };
+      var currentWheel = wheel.value;
+            wheel.addEventListener('change', function () {
+        lists[currentWheel] = options.value;
+        currentWheel = wheel.value;
+        options.value = lists[currentWheel];
+        result.textContent = 'Wheel changed. Edit these ideas, choose directly, or pass.';
+      });
+            function getIdeas() {
+        return options.value.split(/\r?\n/).map(function (item) { return item.trim(); }).filter(Boolean);
+      }
+            document.getElementById('update').addEventListener('click', function () {
+        var ideas = getIdeas();
+        result.textContent = ideas.length ? 'List ready: ' + ideas.length + ' optional ideas. You can change or pass.' : 'The list is empty. Add an idea or pass.';
+      });
+            pick.addEventListener('click', function () {
+        var ideas = getIdeas();
+        if (!ideas.length) {
+          result.textContent = 'There are no ideas to suggest. Add one, or pass.';
+          return;
+        }
+        result.textContent = 'Optional idea: ' + ideas[Math.floor(Math.random() * ideas.length)] + '. You can use it, choose another, or pass.';
+      });
+            document.getElementById('clear').addEventListener('click', function () {
+        result.textContent = 'Suggestion cleared. You can choose, edit the list, or pass.';
+      });
+      document.getElementById('pass').addEventListener('click', function () {
+        result.textContent = 'Passed. No idea is required. You can stop here.';
+      });
+    })();
+      </script>
+</body>
+</html>

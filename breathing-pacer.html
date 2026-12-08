@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+  <title>Breathing Pacer - offline demo</title>
+    <style>
+    :root { color-scheme: light; font-family: system-ui, sans-serif; color: #172033; background: #f5f8fc; }
+    body { margin: 0; padding: 1.25rem; }
+    main { max-width: 46rem; margin: auto; }
+    .panel { padding: 1rem; border: 1px solid #ccd6e2; border-radius: 1rem; background: white; }
+    label { display: flex; align-items: center; gap: .5rem; min-height: 2.75rem; }
+    button { min-height: 2.75rem; margin: .35rem; padding: .6rem 1rem; border: 2px solid #243b64; border-radius: .6rem; background: white; color: inherit; font: inherit; cursor: pointer; }
+    :focus-visible { outline: 3px solid #c05621; outline-offset: 3px; }
+    .space { display: grid; place-items: center; height: 15rem; overflow: hidden; }
+    #circle { width: 7rem; height: 7rem; border: 3px solid #496573; border-radius: 50%; background: #dbe8ed; transform: scale(1); transition: transform 4s linear; }
+    #circle.expanded { transform: scale(1.7); }
+    #circle.static { transition: none; transform: none; }
+    #phase { font-size: 1.4rem; }
+    @media (prefers-reduced-motion: reduce) { #circle { transition: none; transform: none; } }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Breathing Pacer</h1>
+    <p>Only if wanted: follow the text or circle at a comfortable pace. Breathe naturally; no deep breaths or holding required. Stop if uncomfortable, or choose another kind of pause.</p>
+        <section class="panel" aria-label="Optional breathing cue">
+      <label><input id="static" type="checkbox"> Static circle and text cues (no animation)</label>
+      <label><input id="minute" type="checkbox" checked> One-minute practice; otherwise continue until Stop</label>
+      <div class="space" aria-hidden="true"><div id="circle"></div></div>
+      <p id="phase" role="status" aria-live="polite">Ready. Start only if you want to.</p>
+      <button id="start" type="button">Start</button>
+      <button id="stop" type="button">Stop / pass</button>
+    </section>
+    <p>Silent, no flashing, no saved or sent interactions. Educational support, not treatment or a replacement for a plan. A plain pause card is an alternative.</p>
+  </main>
+    <script>
+    (function () {
+      var circle = document.getElementById('circle');
+      var phase = document.getElementById('phase');
+      var staticMode = document.getElementById('static');
+      var minute = document.getElementById('minute');
+      var start = document.getElementById('start');
+      var timer = null;
+      var started = 0;
+      var lastPhase = -1;
+            var media = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
+      staticMode.checked = Boolean(media && media.matches);
+      function setMotion() {
+        circle.classList.toggle('static', staticMode.checked || Boolean(media && media.matches));
+      }
+      staticMode.addEventListener('change', setMotion);
+      if (media && media.addEventListener) media.addEventListener('change', setMotion);
+            function stop(message) {
+        window.clearInterval(timer);
+        timer = null;
+        circle.classList.add('static');
+        circle.classList.remove('expanded');
+        start.disabled = false;
+        minute.disabled = false;
+        phase.textContent = message;
+      }
+            function tick() {
+        var elapsed = Date.now() - started;
+        if (minute.checked && elapsed >= 60000) {
+          stop('One-minute practice finished. Continue naturally, choose another support, or stop.');
+          return;
+        }
+        var current = Math.floor(elapsed / 4000) % 2;
+        if (current !== lastPhase) {
+          lastPhase = current;
+          circle.classList.toggle('expanded', current === 0);
+          phase.textContent = current === 0 ? 'Breathe in if comfortable.' : 'Breathe out if comfortable.';
+        }
+      }
+            start.addEventListener('click', function () {
+        if (timer !== null) return;
+        setMotion();
+        started = Date.now();
+        lastPhase = -1;
+        start.disabled = true;
+        minute.disabled = true;
+        tick();
+        timer = window.setInterval(tick, 250);
+      });
+      document.getElementById('stop').addEventListener('click', function () {
+        stop('Stopped. You can pass, leave, or start again.');
+      });
+      setMotion();
+    })();
+      </script>
+</body>
+</html>

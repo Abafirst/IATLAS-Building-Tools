@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+  <title>Bubble Pop — offline demo</title>
+    <style>
+    :root { color-scheme: light; font-family: system-ui, sans-serif; color: #172033; background: #f5f8fc; }
+    body { margin: 0; padding: 1.25rem; }
+    main { max-width: 46rem; margin: auto; }
+    .panel { padding: 1rem; margin: 1rem 0; border: 1px solid #ccd6e2; border-radius: 1rem; background: white; }
+    .bubbles { display: flex; min-height: 15rem; flex-wrap: wrap; justify-content: center; align-content: center; gap: 1rem; padding: 1rem; border-radius: .8rem; background: #edf5fa; }
+    .bubble { width: 4.25rem; height: 4.25rem; border: 2px solid #397f91; border-radius: 50%; background: radial-gradient(circle at 30% 25%, #fff 0 8%, #a9e3e7 10% 55%, #77c8d0 80%); cursor: pointer; }
+    .bubble:nth-child(3n) { background: radial-gradient(circle at 30% 25%, #fff 0 8%, #d2c8f3 10% 55%, #aa9bdf 80%); border-color: #67559d; }
+    .bubble:nth-child(3n + 1) { background: radial-gradient(circle at 30% 25%, #fff 0 8%, #f8d7c0 10% 55%, #eeb590 80%); border-color: #a35b36; }
+    .calming .bubble { background: #dbe8ed; border-color: #496573; }
+    label { display: flex; align-items: center; gap: .5rem; min-height: 2.75rem; }
+    input[type="range"] { min-height: 2.75rem; }
+    button { min-height: 2.75rem; margin: .35rem .35rem .35rem 0; padding: .55rem .9rem; border: 2px solid #243b64; border-radius: .6rem; color: #172033; background: #fff; font: inherit; font-weight: 650; cursor: pointer; }
+    button:focus-visible, input:focus-visible { outline: 3px solid #c05621; outline-offset: 3px; }
+    #status { min-height: 2rem; }
+    .muted { color: #45546a; }
+    @media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; transition-duration: .01ms !important; } }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Bubble Pop</h1>
+    <p>Pop any bubbles you want. Or leave them all. No timer, score, flashing, or required finish. Sound is off until you choose it.</p>
+        <section class="panel" aria-label="Bubble activity">
+      <label><input id="calming" type="checkbox" checked> Calming mode (plain, muted bubbles)</label>
+      <label><input id="sound" type="checkbox"> Optional short tone</label>
+      <label for="volume">Tone volume</label>
+      <input id="volume" type="range" min="0" max="100" value="20">
+      <div id="bubbles" class="bubbles calming" aria-label="Bubbles to pop"></div>
+      <p id="status" role="status" aria-live="polite">Choose a bubble, use Reset, or stop whenever you like.</p>
+      <button id="reset" type="button">Reset bubbles</button>
+      <button id="stop" type="button">Stop</button>
+      <p class="muted">Nothing is saved or sent. This is an optional interaction, not a treatment or a test.</p>
+    </section>
+  </main>
+    <script>
+    (function () {
+      var bubbles = document.getElementById('bubbles');
+      var status = document.getElementById('status');
+      var sound = document.getElementById('sound');
+      var audio = null;
+      var tone = null;
+      var stopped = false;
+      var soundSession = 0;
+            function stopTone() {
+        if (tone) {
+          tone.stop();
+          tone = null;
+        }
+      }
+            async function playTone() {
+        if (!sound.checked || stopped) return;
+        var session = soundSession;
+        var AudioCtor = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtor) {
+          sound.checked = false;
+          status.textContent = 'Sound is unavailable in this browser. You can continue silently or stop.';
+          return;
+        }
+        try {
+          audio = audio || new AudioCtor();
+          if (audio.state === 'suspended') await audio.resume();
+          if (!sound.checked || stopped || session !== soundSession) return;
+          stopTone();
+          tone = audio.createOscillator();
+          var oscillator = tone;
+          var gain = audio.createGain();
+          var now = audio.currentTime;
+          var level = Number(document.getElementById('volume').value) / 100 * 0.15;
+          oscillator.frequency.value = 330;
+          gain.gain.setValueAtTime(0, now);
+          gain.gain.linearRampToValueAtTime(level, now + 0.03);
+          gain.gain.linearRampToValueAtTime(0, now + 0.18);
+          oscillator.connect(gain).connect(audio.destination);
+          oscillator.onended = function () {
+            oscillator.disconnect();
+            gain.disconnect();
+            if (tone === oscillator) tone = null;
+          };
+          oscillator.start(now);
+          oscillator.stop(now + 0.2);
+        } catch (error) {
+          if (session !== soundSession) return;
+          sound.checked = false;
+          status.textContent = 'Sound could not play. Continue silently or stop. Browser message: ' + error.message;
+        }
+      }
+            document.getElementById('calming').addEventListener('change', function () {
+        bubbles.classList.toggle('calming', this.checked);
+      });
+      sound.addEventListener('change', function () {
+        soundSession += 1;
+        if (!sound.checked) stopTone();
+      });
+            function addBubbles() {
+        soundSession += 1;
+        stopTone();
+        stopped = false;
+        bubbles.textContent = '';
+        for (var i = 1; i <= 9; i += 1) {
+          var bubble = document.createElement('button');
+          bubble.type = 'button';
+          bubble.className = 'bubble';
+          bubble.setAttribute('aria-label', 'Pop bubble ' + i);
+          bubble.addEventListener('click', function () {
+                        var next = this.nextElementSibling || this.previousElementSibling || document.getElementById('reset');
+            this.remove();
+            next.focus();
+            status.textContent = 'Bubble popped. Choose another, reset, or stop.';
+            playTone();
+          });
+          bubbles.appendChild(bubble);
+        }
+        status.textContent = 'Bubbles are ready. Choose any one, or stop.';
+      }
+      document.getElementById('reset').addEventListener('click', addBubbles);
+      document.getElementById('stop').addEventListener('click', function () {
+        soundSession += 1;
+        stopped = true;
+        stopTone();
+        sound.checked = false;
+        bubbles.textContent = '';
+        status.textContent = 'Stopped. You can leave or reset whenever you want.';
+      });
+      addBubbles();
+    })();
+      </script>
+</body>
+</html>

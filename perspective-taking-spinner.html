@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+  <title>Perspective-Taking Prompt Spinner — offline demo</title>
+    <style>
+    :root { color-scheme: light; font-family: system-ui, sans-serif; color: #172033; background: #f5f8fc; }
+    body { margin: 0; padding: 1.25rem; }
+    main { max-width: 46rem; margin: auto; }
+    .panel { padding: 1rem; margin: 1rem 0; border: 1px solid #ccd6e2; border-radius: 1rem; background: white; }
+    label { display: flex; align-items: center; gap: .5rem; min-height: 2.75rem; margin: .7rem 0; }
+    input[type="checkbox"] { width: 1.2rem; height: 1.2rem; vertical-align: middle; }
+    button { min-height: 2.75rem; margin: .35rem .35rem .35rem 0; padding: .55rem .9rem; border: 2px solid #243b64; border-radius: .6rem; color: #172033; background: #fff; font: inherit; font-weight: 650; cursor: pointer; }
+    button:focus-visible, input:focus-visible { outline: 3px solid #c05621; outline-offset: 3px; }
+    #prompt { min-height: 4rem; padding: 1rem; border-radius: .6rem; background: #eef4fa; font-size: 1.2rem; }
+    .muted { color: #45546a; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Perspective-Taking Prompt Spinner</h1>
+    <p>Choose a reflection prompt if you want one. A prompt can invite curiosity, but it cannot tell you what another person thinks or feels.</p>
+        <section class="panel" aria-labelledby="controls">
+      <h2 id="controls">Optional prompts</h2>
+      <fieldset>
+        <legend>Include a prompt</legend>
+        <label><input type="checkbox" class="prompt-choice" value="What information might I be missing?" checked> What information might I be missing?</label>
+        <label><input type="checkbox" class="prompt-choice" value="What could I ask instead of guessing?" checked> What could I ask instead of guessing?</label>
+        <label><input type="checkbox" class="prompt-choice" value="What are a few possible explanations?" checked> What are a few possible explanations?</label>
+        <label><input type="checkbox" class="prompt-choice" value="How can I offer a choice or check what would help?" checked> How can I offer a choice or check what would help?</label>
+        <label><input type="checkbox" class="prompt-choice" value="In this fictional story, how might the person feel? Consider several possibilities, or ask rather than assume." checked> How might the person feel? We cannot know without asking.</label>
+        <label><input type="checkbox" class="prompt-choice" value="What could the person need? How could I ask them without assuming?" checked> What could they need? How could I ask?</label>
+        <label><input type="checkbox" class="prompt-choice" value="I can pass and return to this later." checked> I can pass and return to this later.</label>
+      </fieldset>
+      <button id="spin" type="button">Choose a prompt</button>
+      <button id="pass" type="button">Pass for now</button>
+      <p id="prompt" role="status" aria-live="polite">No prompt selected. You do not need to explain or share anything.</p>
+      <p class="muted">Do not enter or share personal details. Nothing is saved or sent.</p>
+    </section>
+  </main>
+    <script>
+    (function () {
+      var prompt = document.getElementById('prompt');
+            function selectedPrompts() {
+        return Array.prototype.slice.call(document.querySelectorAll('.prompt-choice:checked')).map(function (item) {
+          return item.value;
+        });
+      }
+            document.getElementById('spin').addEventListener('click', function () {
+        var prompts = selectedPrompts();
+        if (!prompts.length) {
+          prompt.textContent = 'No prompts selected. You can choose one, or pass.';
+          return;
+        }
+        prompt.textContent = prompts[Math.floor(Math.random() * prompts.length)] + ' You may reflect privately, ask directly if appropriate, or pass.';
+      });
+      document.getElementById('pass').addEventListener('click', function () {
+        prompt.textContent = 'Passed. You do not have to guess, explain, or share.';
+      });
+    })();
+      </script>
+</body>
+</html>
